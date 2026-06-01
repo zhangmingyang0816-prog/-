@@ -1,0 +1,11 @@
+# Render 一键部署蓝图：在 Render 选 New → Blueprint，连上本仓库即可
+services:
+  - type: web
+    name: zhengdian
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

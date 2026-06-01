@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>整点 · 朋友局</title>
+
+  <!-- PWA：可"添加到主屏"，点图标全屏启动 -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b3d2e" />
+  <link rel="icon" href="favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="apple-touch-icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="整点" />
+
+  <link rel="stylesheet" href="style.css?v=20260601-pwa" />
+</head>
+<body>
+  <div class="table-felt-bg"></div>
+
+  <!-- BGM 浮动控件（固定右下） -->
+  <div id="bgm-control" class="bgm-control collapsed">
+    <button id="bgm-toggle" class="bgm-toggle" title="背景音乐">♪</button>
+    <div class="bgm-panel">
+      <div class="bgm-title">背景音乐</div>
+      <div class="bgm-status" id="bgm-status">暂无文件</div>
+      <div class="bgm-buttons">
+        <button id="btn-bgm-play" class="bgm-btn">▶ 播放</button>
+        <button id="btn-bgm-pause" class="bgm-btn" style="display:none">⏸ 暂停</button>
+      </div>
+      <label class="bgm-vol">
+        <span>音量</span>
+        <input id="bgm-vol" type="range" min="0" max="100" value="30" />
+      </label>
+      <p class="bgm-hint">把 mp3 放到<br><code>public/bgm/lounge.mp3</code></p>
+    </div>
+  </div>
+  <audio id="bgm-audio" src="/bgm/lounge.mp3" loop preload="auto"></audio>
+
+  <!-- 1. 大厅 -->
+  <section id="screen-lobby" class="screen active">
+    <div class="card lobby-card">
+      <div class="title-stack">
+        <div class="title-suits">
+          <span class="suit-icon red">♥</span>
+          <span class="suit-icon black">♠</span>
+          <span class="suit-icon red">♦</span>
+          <span class="suit-icon black">♣</span>
+        </div>
+        <h1>整点</h1>
+        <p class="subtitle">朋友局 · 纯虚拟筹码</p>
+      </div>
+
+      <label class="field">
+        <span>你的昵称</span>
+        <input id="input-name" type="text" maxlength="12" placeholder="2-12 字符" />
+      </label>
+
+      <div class="actions">
+        <button id="btn-create" class="primary">创建新房间</button>
+      </div>
+
+      <div class="divider">或</div>
+
+      <label class="field">
+        <span>房间号</span>
+        <input id="input-code" type="text" maxlength="4" placeholder="4 位字母数字" />
+      </label>
+
+      <div class="actions">
+        <button id="btn-join">加入房间</button>
+      </div>
+
+      <p id="lobby-error" class="error"></p>
+    </div>
+  </section>
+
+  <!-- 2. 房间等人 -->
+  <section id="screen-room" class="screen">
+    <div class="card">
+      <div class="room-header">
+        <div>
+          <h2>房间 <span id="room-code" class="room-code">----</span></h2>
+          <p class="subtitle">把房间号发给朋友让他加入</p>
+        </div>
+        <button id="btn-copy" class="ghost">复制房间号</button>
+      </div>
+
+      <div id="config-section" class="config-section">
+        <h3>本局配置 <span id="config-host-tag" class="host-tag" style="display:none">房主可改</span></h3>
+        <div class="gametype-row">
+          <button id="cfg-game-holdem" class="gametype-btn active" disabled>♠ 德州扑克</button>
+          <button id="cfg-game-zjh"     class="gametype-btn" disabled>🎴 梦幻炸金花</button>
+        </div>
+        <div class="config-grid" id="cfg-holdem-grid">
+          <label class="config-item">
+            <span>入场积分</span>
+            <input id="cfg-buyin" type="number" min="100" max="1000000" step="100" value="1000" disabled />
+          </label>
+          <label class="config-item">
+            <span>小盲</span>
+            <input id="cfg-sb" type="number" min="1" step="1" value="10" disabled />
+          </label>
+          <label class="config-item">
+            <span>大盲</span>
+            <input id="cfg-bb" type="number" min="2" step="1" value="20" disabled />
+          </label>
+        </div>
+        <p id="config-error" class="error"></p>
+      </div>
+
+      <h3>玩家（<span id="player-count">0</span> / 12）</h3>
+      <ul id="player-list" class="player-list"></ul>
+
+      <div class="actions">
+        <button id="btn-start" class="primary" disabled>开始游戏</button>
+        <button id="btn-leave" class="ghost">离开房间</button>
+      </div>
+
+      <p id="room-hint" class="hint">至少 2 人房主才能开始</p>
+    </div>
+  </section>
+
+  <!-- 3. 游戏中 -->
+  <section id="screen-game" class="screen">
+    <div class="card card-game">
+      <div class="game-header">
+        <div class="game-header-left">
+          <span class="game-round">第 <span id="round-num">1</span> 轮 · <span id="hand-in-round">1</span>/<span id="hands-per-round">30</span></span>
+          <span class="game-phase" id="phase-badge">翻前</span>
+        </div>
+        <div class="game-header-right">
+          <button id="btn-show-leaderboard" class="header-btn" title="积分榜">📊</button>
+          <span class="room-code-mini">房间 <span id="game-room-code">----</span></span>
+        </div>
+      </div>
+
+      <!-- 圆桌 -->
+      <div class="table-wrap">
+        <div class="poker-table-oval">
+          <!-- 荷官（桌面顶部）-->
+          <div class="dealer-figure" id="dealer-figure">
+            <div class="dealer-avatar">🎩</div>
+            <div class="dealer-label">荷官</div>
+          </div>
+          <!-- 对手围绕桌子绝对定位 -->
+          <div id="opponent-seats" class="opponent-seats"></div>
+          <!-- 桌面中央 -->
+          <div class="table-center">
+            <div class="pot-display">
+              <div class="pot-label">底池</div>
+              <div class="pot-amount" id="pot-amount">$0</div>
+              <div class="pot-chips" id="pot-chips"></div>
+            </div>
+            <div class="community-cards" id="community-cards"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 我的座位（桌底）-->
+      <div class="my-seat">
+        <div class="my-seat-header">
+          <div class="my-seat-name" id="my-seat-name">你</div>
+          <div class="my-seat-stack" id="my-stack-inline">$1000</div>
+        </div>
+        <div class="my-hole-info">
+          <span class="my-hole-label">你的手牌 <span class="peek-hint" id="peek-hint">· 点击眯牌</span></span>
+          <span class="hand-strength" id="hand-strength" style="display:none"></span>
+        </div>
+        <div id="my-hole-cards" class="my-hole-cards"></div>
+        <div id="starting-nickname" class="starting-nickname" style="display:none"></div>
+      </div>
+
+      <!-- 倒计时 -->
+      <div id="my-timer" class="my-timer" style="display:none">
+        <div class="my-timer-label">你的回合，剩</div>
+        <div class="my-timer-value"><span id="my-timer-num">60</span> 秒</div>
+        <div class="my-timer-bar"><div id="my-timer-bar-fill"></div></div>
+      </div>
+
+      <!-- 补充积分 · 我没筹码了 -->
+      <div id="rebuy-self-section" class="rebuy-self-section" style="display:none">
+        <div class="rebuy-self-icon">💸</div>
+        <div class="rebuy-self-msg">你的筹码用完了</div>
+        <div class="rebuy-self-actions">
+          <input id="rebuy-amount" type="number" min="100" step="100" value="1000" />
+          <button id="btn-rebuy-request" class="primary">申请补充积分</button>
+        </div>
+        <div id="rebuy-pending-msg" class="rebuy-pending-msg" style="display:none">⏳ 等房主同意…</div>
+      </div>
+
+      <!-- 房主待批准的请求列表 -->
+      <div id="rebuy-host-section" class="rebuy-host-section" style="display:none">
+        <h3>📥 补充积分申请</h3>
+        <ul id="rebuy-request-list" class="rebuy-request-list"></ul>
+      </div>
+
+      <div id="winner-section" class="winner-section" style="display:none">
+        <h3 id="winner-title">🏆 这手赢家</h3>
+        <div id="winner-detail"></div>
+      </div>
+
+      <div id="action-controls" class="action-controls" style="display:none">
+        <div id="to-call-info" class="to-call-info"></div>
+        <div class="action-row" id="action-buttons"></div>
+        <div id="raise-controls" class="raise-controls" style="display:none">
+          <div class="raise-input-row">
+            <span class="raise-label">加注到</span>
+            <input id="raise-amount" type="number" min="0" step="1" />
+            <button id="btn-confirm-raise" class="primary">确认</button>
+          </div>
+          <div class="raise-quick"></div>
+        </div>
+        <p id="action-error" class="error"></p>
+      </div>
+
+      <div id="waiting-turn" class="waiting-turn" style="display:none">
+        <p>等待 <span id="waiting-name">...</span> 行动</p>
+        <p class="waiting-timer">对手剩 <span id="waiting-timer-num">60</span> 秒</p>
+      </div>
+
+      <!-- 30 局一轮结束 -->
+      <div id="round-end-section" class="round-end-section" style="display:none">
+        <h2>🏁 第 <span id="round-end-num">1</span> 轮结束</h2>
+        <p class="round-end-sub">30 局打完，本轮战绩：</p>
+        <table class="leaderboard-table round-end-table">
+          <thead><tr><th>名次</th><th>玩家</th><th>当前筹码</th><th>本轮净盈亏</th></tr></thead>
+          <tbody id="round-end-tbody"></tbody>
+        </table>
+        <div class="actions" id="round-end-actions" style="display:none">
+          <button id="btn-next-round" class="primary">继续下一轮</button>
+          <button id="btn-finish-game" class="ghost">结束本局</button>
+        </div>
+        <p id="round-end-wait" class="hint" style="display:none">等房主决定下一步…</p>
+      </div>
+
+      <div id="game-end-section" class="game-end-section" style="display:none">
+        <h2>🏆 游戏结束</h2>
+        <p id="game-winner-text" class="winner-text"></p>
+        <div class="actions">
+          <button id="btn-restart" class="primary" style="display:none">再来一局</button>
+          <button id="btn-leave-game" class="ghost">回大厅</button>
+        </div>
+      </div>
+
+      <details class="action-history" id="action-history-wrap">
+        <summary>本手动作记录</summary>
+        <ul id="action-history-list"></ul>
+      </details>
+    </div>
+  </section>
+
+  <!-- 4. 梦幻炸金花游戏中 -->
+  <section id="screen-zjh" class="screen">
+    <div class="card card-game">
+      <div class="game-header">
+        <div class="game-header-left">
+          <span class="game-round">🎴 梦幻炸金花</span>
+          <span class="game-phase" id="zjh-phase-badge">发牌中</span>
+        </div>
+        <div class="game-header-right">
+          <span class="room-code-mini">第 <span id="zjh-round">1</span> 轮 · 剩 <span id="zjh-deck-remaining">54</span> 张</span>
+        </div>
+      </div>
+
+      <!-- 公屏（系统播报：连输罚酒、喝酒令、喝酒王） -->
+      <div id="zjh-public-screen" class="zjh-public-screen">
+        <div class="zjh-public-title">📢 公屏</div>
+        <div id="zjh-public-list" class="zjh-public-list"></div>
+      </div>
+
+      <!-- 庄家横幅 -->
+      <div class="zjh-dealer-banner" id="zjh-dealer-banner">
+        <div class="zjh-dealer-avatar" id="zjh-dealer-avatar">👑</div>
+        <div class="zjh-dealer-mid">
+          <div class="zjh-dealer-role">庄 家</div>
+          <div class="zjh-dealer-name" id="zjh-dealer-name">—</div>
+        </div>
+        <div class="zjh-dealer-cards" id="zjh-dealer-cards"></div>
+      </div>
+
+      <!-- 闲家人头网格 -->
+      <div class="zjh-players-title">
+        闲家 <span id="zjh-player-count">0</span> 家
+      </div>
+      <div id="zjh-players-grid" class="zjh-players-grid"></div>
+
+      <!-- 我的手牌 -->
+      <div class="my-seat zjh-my-seat">
+        <div class="my-seat-header">
+          <div class="my-seat-name"><span id="zjh-my-avatar">🙂</span> <span id="zjh-my-name">你</span></div>
+          <div class="my-seat-stack" id="zjh-my-stack">🍺 0 口</div>
+        </div>
+        <div class="my-hole-info">
+          <span class="my-hole-label">你的手牌</span>
+          <span class="hand-strength" id="zjh-my-strength" style="display:none"></span>
+        </div>
+        <div id="zjh-my-cards" class="my-hole-cards"></div>
+      </div>
+
+      <!-- 动作区（按 phase + 角色动态生成） -->
+      <div id="zjh-action-area" class="action-controls" style="display:none">
+        <div id="zjh-action-content"></div>
+        <p id="zjh-action-error" class="error"></p>
+      </div>
+
+      <!-- 等待提示 -->
+      <div id="zjh-waiting" class="waiting-turn" style="display:none">
+        <p id="zjh-waiting-text">等待…</p>
+      </div>
+
+      <!-- 上一手结算 -->
+      <div id="zjh-results-section" class="winner-section" style="display:none">
+        <h3>📋 这手结果</h3>
+        <div id="zjh-results-content"></div>
+      </div>
+
+      <!-- 今晚喝酒榜 -->
+      <div id="zjh-drink-board" class="zjh-drink-board" style="display:none">
+        <h3>🍺 喝酒计分榜（只记欠酒）</h3>
+        <div id="zjh-drink-board-content"></div>
+      </div>
+    </div>
+
+    <!-- 聊天面板（与德州共享 DOM 不行，单独建一个） -->
+  </section>
+
+    <!-- 房主解散房间（右上角） -->
+    <button id="btn-dissolve" class="dissolve-btn" style="display:none">✕ 解散房间</button>
+
+    <!-- 表情包气泡浮层（动画用） -->
+    <div id="emoji-stream" class="emoji-stream"></div>
+
+    <!-- 表情包按钮 -->
+    <button id="btn-emoji-toggle" class="emoji-toggle" title="表情">😀</button>
+    <div id="emoji-picker" class="emoji-picker">
+      <div class="emoji-grid">
+        <button class="emoji-pick" data-em="😀">😀</button>
+        <button class="emoji-pick" data-em="😂">😂</button>
+        <button class="emoji-pick" data-em="😎">😎</button>
+        <button class="emoji-pick" data-em="🤔">🤔</button>
+        <button class="emoji-pick" data-em="😱">😱</button>
+        <button class="emoji-pick" data-em="🤡">🤡</button>
+        <button class="emoji-pick" data-em="👍">👍</button>
+        <button class="emoji-pick" data-em="👎">👎</button>
+        <button class="emoji-pick" data-em="🔥">🔥</button>
+        <button class="emoji-pick" data-em="💰">💰</button>
+        <button class="emoji-pick" data-em="💸">💸</button>
+        <button class="emoji-pick" data-em="🤝">🤝</button>
+        <button class="emoji-pick" data-em="❤️">❤️</button>
+        <button class="emoji-pick" data-em="💀">💀</button>
+        <button class="emoji-pick" data-em="🎉">🎉</button>
+        <button class="emoji-pick" data-em="👀">👀</button>
+      </div>
+    </div>
+
+    <!-- 积分榜浮层 -->
+    <div id="leaderboard-overlay" class="leaderboard-overlay" style="display:none">
+      <div class="leaderboard-card">
+        <div class="leaderboard-header">
+          <h3>📊 积分榜</h3>
+          <button id="btn-close-leaderboard" class="ghost">✕</button>
+        </div>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>玩家</th>
+              <th>当前</th>
+              <th>累计买入</th>
+              <th>净盈亏</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 聊天面板 -->
+    <div id="chat-panel" class="chat-panel collapsed">
+      <div class="chat-handle" id="chat-handle">
+        <span>聊天</span>
+        <span id="chat-unread" class="chat-unread" style="display:none">0</span>
+        <span class="chat-chevron">▲</span>
+      </div>
+      <div class="chat-body">
+        <div id="chat-messages" class="chat-messages"></div>
+        <div class="chat-input-row">
+          <input id="chat-input" type="text" maxlength="200" placeholder="说点什么…" />
+          <button id="btn-chat-send" class="primary">发送</button>
+        </div>
+      </div>
+    </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js?v=20260601-pwa"></script>
+  <script>
+    // 注册 Service Worker（PWA 可安装 + 壳加速；联机数据仍走网络）
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
